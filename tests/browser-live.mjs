@@ -76,9 +76,12 @@ export function createClient() {
 }`;
 
 const imageFetches = [];
+let configDelay = 0, configDown = false;   // a slow-to-wake or unreachable server
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 const srv = http.createServer((rq, res) => {
   const u = new URL(rq.url, "http://x");
+  if (u.pathname === "/api/config" && configDown) { rq.socket.destroy(); return; }
+  if (u.pathname === "/api/config" && configDelay) { setTimeout(() => { res.writeHead(200, { "content-type": "application/json" }); res.end('{"supabaseUrl":"https://fake.supabase.co","supabaseAnonKey":"anon"}'); }, configDelay); return; }
   if (u.pathname === "/api/config") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"supabaseUrl":"https://fake.supabase.co","supabaseAnonKey":"anon"}'); }
   if (u.pathname === "/api/image") {
     imageFetches.push(u.searchParams.get("url"));
@@ -282,6 +285,48 @@ const cnt = await p.textContent("#count"); check(cnt.includes("452 records"), "t
   check(covers[0][1].startsWith("/covers/") && covers[0][2].startsWith("/covers/") && covers[0][1] !== covers[0][2], "each gets its own full-size copy and a small one for lists");
   check(covers[2][1] === "https://i.discogs.com/abc.jpg", "the Discogs cover is left as it is");
   check(!(await c.locator("#copy-covers").count()), "and the row goes away");
+}
+
+// ---- coming back after a while: the saved copy shows at once, while the server and Supabase are slow
+{
+  const q = await site({
+    rules: true, ownerEmail: "me@example.com", delay: 2500,
+    users: [{ email: "me@example.com", password: "owner-pw" }],
+    settings: [{ key: "site_name", value: "Quick" }],
+    rows: [rec(1), rec(2), rec(3)],
+  });
+  await q.goto("http://localhost:5188/"); await q.waitForSelector(".login");
+  await q.fill('input[name="email"]', "me@example.com"); await q.fill('input[name="password"]', "owner-pw"); await q.click("#login button");
+  await q.waitForSelector(".row", { timeout: 10000 }); await q.waitForTimeout(600);
+  configDelay = 3000;
+  const t0 = Date.now();
+  await q.reload(); await q.waitForSelector(".row");
+  const shownIn = Date.now() - t0;
+  check(shownIn < 1500, `records show without waiting for the server (${shownIn} ms, server takes 3 s)`);
+  check((await q.textContent(".brand h1")) === "Quick", "with the site's name");
+  await q.evaluate(() => { const l = JSON.parse(localStorage.getItem("fake-db")); l[0].title = "Changed elsewhere"; l[0].updated_at = new Date().toISOString(); localStorage.setItem("fake-db", JSON.stringify(l)); });
+  await q.reload(); await q.waitForSelector(".row");
+  check(!(await q.textContent("#results")).includes("Changed elsewhere"), "first the saved copy");
+  await q.waitForFunction(() => document.querySelector("#results").textContent.includes("Changed elsewhere"), null, { timeout: 12000 }).catch(() => {});
+  check((await q.textContent("#results")).includes("Changed elsewhere"), "then the changes, once they arrive");
+  configDelay = 0;
+
+  // signed out elsewhere (session gone): back to the sign-in, and no early copy next time
+  await q.evaluate(() => localStorage.removeItem("fake-sb-session"));
+  await q.reload(); await q.waitForSelector(".login", { timeout: 8000 });
+  check(await q.locator(".login").count() === 1, "a device that's no longer signed in gets the sign-in page");
+  await q.reload(); await q.waitForTimeout(800);
+  check(!(await q.locator(".row").count()), "and the records aren't shown on it any more");
+
+  // no connection at all: the saved copy, read only
+  await q.fill('input[name="email"]', "me@example.com"); await q.fill('input[name="password"]', "owner-pw"); await q.click("#login button");
+  await q.waitForSelector(".row", { timeout: 10000 }); await q.waitForTimeout(600);
+  configDown = true;
+  await q.reload(); await q.waitForSelector(".row"); await q.waitForTimeout(3500);
+  check(!(await q.locator(".login").count()) && (await q.locator(".row").count()) === 3, "with the server unreachable, the saved copy stays up");
+  await q.goto("http://localhost:5188/#/tools"); await q.waitForTimeout(400);
+  check((await q.textContent("#overlay")).includes("You’re offline"), "marked as offline");
+  configDown = false;
 }
 
 // ---- a site set up before owners and guests existed: unchanged

@@ -64,16 +64,33 @@ export const cache = {
   },
 };
 
-export async function createStore() {
-  let cfg = null;
-  try {
-    const res = await fetch("/api/config", { cache: "no-store" });
-    if (res.ok) cfg = await res.json();
-  } catch { /* offline or running without Netlify */ }
+const CONFIG_KEY = "crate.config.v1";
+const usable = (c) => !!(c && c.supabaseUrl && c.supabaseAnonKey);
 
+// The remembered owner/guest answer, or null when this device hasn't been signed in.
+export const signedInBefore = () => { try { const v = localStorage.getItem(OWNER_KEY); return v === null ? null : JSON.parse(v) === true; } catch { return null; } };
+export const forgetSignIn = () => { try { localStorage.removeItem(OWNER_KEY); } catch {} };
+
+export async function createStore() {
   const forceDemo = new URLSearchParams(location.search).has("demo");
-  if (!forceDemo && cfg && cfg.supabaseUrl && cfg.supabaseAnonKey) return supabaseStore(cfg);
-  if (!forceDemo && !cfg && (await cache.get())) return offlineStore();
+  // undefined: the server couldn't be reached. null: it answered without settings (demo / not set up).
+  const fresh = fetch("/api/config", { cache: "no-store" })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((c) => { if (usable(c)) writeLS(CONFIG_KEY, { supabaseUrl: c.supabaseUrl, supabaseAnonKey: c.supabaseAnonKey }); return c; })
+    .catch(() => undefined);
+
+  // The site's public Supabase address and key are remembered, so a device with a saved copy can start
+  // without waiting for the server; a changed setting is picked up on the next open.
+  const known = forceDemo ? null : readLS(CONFIG_KEY, null);
+  if (usable(known) && (await cache.get())) {
+    const store = await supabaseStore(known);
+    store.reachable = fresh.then((c) => c !== undefined);
+    return store;
+  }
+
+  const cfg = await fresh;
+  if (!forceDemo && usable(cfg)) return supabaseStore(cfg);
+  if (!forceDemo && cfg === undefined && (await cache.get())) return offlineStore();
   return demoStore();
 }
 
@@ -167,7 +184,7 @@ async function supabaseStore(cfg) {
 }
 
 // Opened with no connection: show the last copy, read-only except queued want-list adds.
-function offlineStore() {
+export function offlineStore() {
   return {
     mode: "offline",
     async session() { return { offline: true }; },

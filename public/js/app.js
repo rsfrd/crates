@@ -1,4 +1,4 @@
-import { createStore, cache, outbox } from "./store.js";
+import { createStore, cache, outbox, offlineStore, signedInBefore, forgetSignIn } from "./store.js";
 import { parseCSV, FIELDS, looksLikeHeader, guessColumns, recordsFromRows, withoutDuplicates } from "./importer.js";
 import { collectionCSV, collectionBackup, readBackup } from "./exporter.js";
 import { buildIndex, search, personKey, roleLabel, creditKind, creditsFor, fold, fileAs, knownPeople, typeset, typesetAlbum } from "./search.js";
@@ -1718,7 +1718,7 @@ function renderTools() {
   panel.querySelectorAll("[data-crate-open]").forEach((b) => b.addEventListener("click", () => { state.crate = b.dataset.crateOpen; state.genre = ""; setQuery(""); }));
   panel.querySelectorAll("[data-crate-rename]").forEach((b) => b.addEventListener("click", () => renameCrate(b.dataset.crateRename)));
   panel.querySelectorAll("[data-crate-delete]").forEach((b) => b.addEventListener("click", () => deleteCrate(b.dataset.crateDelete)));
-  panel.querySelector("#signout")?.addEventListener("click", async () => { await state.store.signOut(); location.hash = ""; location.reload(); });
+  panel.querySelector("#signout")?.addEventListener("click", async () => { await state.store.signOut(); forgetSignIn(); location.hash = ""; location.reload(); });
 }
 
 // A reply that isn’t from our function (Netlify’s "page not found") means the server file isn’t deployed.
@@ -2024,18 +2024,39 @@ async function boot() {
   try { for (const k of ["crate.catnoChecked1", "crate.catnoPassDone1", "crate.signedIn1", "crate.worksChecked4", "crate.origTried1"]) localStorage.removeItem(k); } catch {}
   const cached = await cache.get();
   state.store = state.store || (await createStore());
+
+  // Signed in on this device before: show the saved copy straight away, and check the sign-in,
+  // settings and changes behind it.
+  const remembered = signedInBefore();
+  const early = state.store.mode === "live" && !!cached && remembered !== null;
+  if (early) {
+    state.owner = remembered;
+    if (!state.owner) state.store.canEnrich = false;
+    renderShell();
+    if (!state.owner) startViewOnly();
+    setAlbums(cached); renderAll();
+    if ((await state.store.reachable) === false) state.store = offlineStore();
+  }
+
   state.settings = await state.store.settings().catch(() => state.settings);
   try { localStorage.setItem("crate.settings.v1", JSON.stringify(state.settings)); } catch {}
   document.title = state.settings.siteName;
-  const session = await state.store.session();
-  if (!session) return renderLogin();
+  const session = await state.store.session().catch(() => null);
+  if (!session) { forgetSignIn(); return renderLogin(); }
 
-  state.owner = await state.store.isOwner();
+  const owner = await state.store.isOwner();
+  if (early && owner && !state.owner) return location.reload();   // shown as a guest, but now the owner
+  state.owner = owner;
   if (!state.owner) state.store.canEnrich = false;   // no lookups or automatic updates for guests
 
-  renderShell();
-  if (!state.owner) startViewOnly();
-  if (state.store.mode === "live" && cached) { setAlbums(cached); renderAll(); }
+  if (early) {
+    const h1 = $(".brand h1"); if (h1) h1.textContent = state.settings.siteName;
+    if (!state.owner) startViewOnly();
+  } else {
+    renderShell();
+    if (!state.owner) startViewOnly();
+    if (state.store.mode === "live" && cached) { setAlbums(cached); renderAll(); }
+  }
   // The open album page, as it was drawn: if syncing changes nothing on it, it isn't redrawn.
   const openAlbum = () => { const r = route(); return r.name === "album" ? JSON.stringify(byId(r.arg) || null) : null; };
   const shown = openAlbum();
@@ -2053,8 +2074,17 @@ async function boot() {
   if (shown !== null && shown !== "null" && openAlbum() === shown) renderResults(); else renderAll();
 }
 
-if ("serviceWorker" in navigator && location.protocol === "https:") {
+// (tests/browser-sw.mjs turns it on for a local test server with the crate.testSW flag)
+if ("serviceWorker" in navigator && (location.protocol === "https:" || localStorage.getItem("crate.testSW"))) {
+  const openedAt = Date.now();
+  const hadWorker = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register("/sw.js").catch(() => {});
+  // The app opens from the version saved on the device. When a newer one has just been installed and
+  // the app was only opened a moment ago, switch to it straight away; otherwise it's used next time.
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+    if (hadWorker && Date.now() - openedAt < 8000 && !location.hash && !typing && !state.select && window.scrollY < 40) location.reload();
+  });
 }
 
 boot();
