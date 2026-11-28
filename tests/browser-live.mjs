@@ -299,11 +299,16 @@ const cnt = await p.textContent("#count"); check(cnt.includes("452 records"), "t
   await q.fill('input[name="email"]', "me@example.com"); await q.fill('input[name="password"]', "owner-pw"); await q.click("#login button");
   await q.waitForSelector(".row", { timeout: 10000 }); await q.waitForTimeout(600);
   configDelay = 3000;
+  // and the Supabase library itself is slow to arrive
+  await q.context().route(/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/, async (r) => { await new Promise((ok) => setTimeout(ok, 2000)); r.fulfill({ status: 200, contentType: "text/javascript", body: FAKE_SUPABASE }); });
   const t0 = Date.now();
   await q.reload(); await q.waitForSelector(".row");
   const shownIn = Date.now() - t0;
-  check(shownIn < 1500, `records show without waiting for the server (${shownIn} ms, server takes 3 s)`);
+  check(shownIn < 1500, `records show without waiting for the server or the Supabase library (${shownIn} ms; they take 3 s and 2 s)`);
   check((await q.textContent(".brand h1")) === "Quick", "with the site's name");
+  await q.evaluate(() => { document.querySelector(".row").dataset.drawn = "early"; });
+  await q.waitForTimeout(7000);   // the server and Supabase answer, nothing has changed
+  check(await q.evaluate(() => document.querySelector(".row")?.dataset.drawn === "early"), "when nothing changed, the list isn't redrawn (no flash)");
   await q.evaluate(() => { const l = JSON.parse(localStorage.getItem("fake-db")); l[0].title = "Changed elsewhere"; l[0].updated_at = new Date().toISOString(); localStorage.setItem("fake-db", JSON.stringify(l)); });
   await q.reload(); await q.waitForSelector(".row");
   check(!(await q.textContent("#results")).includes("Changed elsewhere"), "first the saved copy");

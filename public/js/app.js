@@ -2023,7 +2023,7 @@ async function boot() {
   // Leftovers from the one-time catalogue check, no longer used.
   try { for (const k of ["crate.catnoChecked1", "crate.catnoPassDone1", "crate.signedIn1", "crate.worksChecked4", "crate.origTried1"]) localStorage.removeItem(k); } catch {}
   const cached = await cache.get();
-  state.store = state.store || (await createStore());
+  state.store = state.store || (await createStore(cached));
 
   // Signed in on this device before: show the saved copy straight away, and check the sign-in,
   // settings and changes behind it.
@@ -2035,7 +2035,10 @@ async function boot() {
     renderShell();
     if (!state.owner) startViewOnly();
     setAlbums(cached); renderAll();
-    if ((await state.store.reachable) === false) state.store = offlineStore();
+    const { canEnrich, reachable } = state.store;
+    state.store = await state.store.ready;
+    state.store.canEnrich = canEnrich;
+    if ((await reachable) === false) state.store = offlineStore();
   }
 
   state.settings = await state.store.settings().catch(() => state.settings);
@@ -2060,18 +2063,29 @@ async function boot() {
   // The open album page, as it was drawn: if syncing changes nothing on it, it isn't redrawn.
   const openAlbum = () => { const r = route(); return r.name === "album" ? JSON.stringify(byId(r.arg) || null) : null; };
   const shown = openAlbum();
+  let unchanged = false;
   try {
     const synced = state.owner ? await outbox.flush(state.store) : [];
     const rows = await state.store.load(state.store.mode === "live" ? cached : null);
     const pending = outbox.all();
-    setAlbums([...rows, ...pending]);
+    // Nothing changed since the saved copy (the usual case): leave the page as drawn, so it doesn't flash.
+    unchanged = early && !synced.length && !pending.length && sameRows(rows, cached);
+    if (!unchanged) setAlbums([...rows, ...pending]);
     if (synced.length) toast(`Synced ${plural(synced.length, "want-list add")}`);
     if (state.store.canEnrich) for (const s of synced) enrichOne(s).then(renderAll).catch(() => {});
   } catch (e) {
     if (!cached) $("#results").innerHTML = emptyState(`Couldn’t load your records: ${esc(e.message)}`);
     else toast("Showing the copy saved on this device. Couldn’t reach the server.");
   }
+  if (unchanged) return;
   if (shown !== null && shown !== "null" && openAlbum() === shown) renderResults(); else renderAll();
+}
+
+// Same records with the same contents, in any order.
+function sameRows(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  const was = new Map(b.map((r) => [r.id, JSON.stringify(r)]));
+  return a.every((r) => was.get(r.id) === JSON.stringify(r));
 }
 
 // (tests/browser-sw.mjs turns it on for a local test server with the crate.testSW flag)

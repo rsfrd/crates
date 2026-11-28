@@ -71,7 +71,7 @@ const usable = (c) => !!(c && c.supabaseUrl && c.supabaseAnonKey);
 export const signedInBefore = () => { try { const v = localStorage.getItem(OWNER_KEY); return v === null ? null : JSON.parse(v) === true; } catch { return null; } };
 export const forgetSignIn = () => { try { localStorage.removeItem(OWNER_KEY); } catch {} };
 
-export async function createStore() {
+export async function createStore(saved) {
   const forceDemo = new URLSearchParams(location.search).has("demo");
   // undefined: the server couldn't be reached. null: it answered without settings (demo / not set up).
   const fresh = fetch("/api/config", { cache: "no-store" })
@@ -82,10 +82,16 @@ export async function createStore() {
   // The site's public Supabase address and key are remembered, so a device with a saved copy can start
   // without waiting for the server; a changed setting is picked up on the next open.
   const known = forceDemo ? null : readLS(CONFIG_KEY, null);
-  if (usable(known) && (await cache.get())) {
-    const store = await supabaseStore(known);
-    store.reachable = fresh.then((c) => c !== undefined);
-    return store;
+  if (saved === undefined) saved = await cache.get();
+  if (usable(known) && saved) {
+    // Returned straight away, while the Supabase library loads behind the saved copy: anything asked of it
+    // in the meantime waits for the library. Once it has loaded, `ready` gives the store itself.
+    const ready = supabaseStore(known);
+    const waiting = { mode: "live", canEnrich: true, reachable: fresh.then((c) => c !== undefined), ready };
+    return new Proxy(waiting, {
+      get: (t, k) => (k in t || k === "then" ? t[k] : (...args) => ready.then((s) => s[k](...args))),
+      set: (t, k, v) => { t[k] = v; ready.then((s) => { s[k] = v; }); return true; },
+    });
   }
 
   const cfg = await fresh;

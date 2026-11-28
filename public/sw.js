@@ -1,7 +1,7 @@
 // Opens the app from files saved on the device, which also keeps it working with a weak signal in a store.
 // Data comes from Supabase (cached by the app itself). Change CACHE whenever anything in public/ changes:
 // that is what makes devices fetch the new version (the AWS deploy also adds the commit to it).
-const CACHE = "crate-shell-v52";
+const CACHE = "crate-shell-v53";
 const SHELL = ["/", "/index.html", "/css/app.css", "/js/app.js", "/js/store.js", "/js/search.js", "/js/importer.js", "/js/exporter.js", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
