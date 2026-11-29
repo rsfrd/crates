@@ -59,9 +59,9 @@ const pb = await p.textContent(".price-block");
 check(pb.includes("4 copies of this pressing for sale") && pb.includes("before shipping"), "price is labelled: copies for sale, before shipping");
 const pressingLink = await p.getAttribute('.price-links a:has-text("This pressing")', "href");
 const versionsLink = await p.getAttribute('.price-links a:has-text("All versions")', "href");
-check(pressingLink.includes("/sell/release/500") && !pressingLink.includes("ships_from") && pressingLink.includes("sort=price%2Casc"), "This pressing: the matched pressing, every country, cheapest first");
+check(pressingLink === "https://www.discogs.com/shop/list?release=500&sort=price&sortOrder=ascending", `This pressing: the matched pressing, every country, cheapest first (${pressingLink})`);
 const masterOf500 = await p.evaluate(() => JSON.parse(localStorage.getItem("crate.demo.v2") || "[]").find((a) => a.discogs_id === 500)?.master_id);
-check(/\/sell\/list\?master_id=\d+&format=Vinyl&sort=listed%2Cdesc/.test(versionsLink) && (!masterOf500 || versionsLink.includes(`master_id=${masterOf500}`)), `All versions: every pressing of the album, vinyl only, newest first (${versionsLink})`);
+check(/^https:\/\/www\.discogs\.com\/shop\/list\?master=\d+&formatName=Vinyl&sort=date-listed&sortOrder=descending$/.test(versionsLink) && (!masterOf500 || versionsLink.includes(`master=${masterOf500}&`)), `All versions: every pressing of the album, vinyl only, newest first (${versionsLink})`);
 check(!(await p.locator('.price-links a:has-text("US sellers"), .price-links a:has-text("All sellers")').count()), "the old US sellers / All sellers buttons are gone");
 check(!(await p.locator('.price-links a:has-text("Other pressings")').count()), "no Other pressings link");
 check(calls.includes("500+master+fmt"), "first check also learns the album family and that it’s vinyl");
@@ -72,7 +72,7 @@ await p.screenshot({ path: path.join(OUT, "p01-price.png") });
 await open("w-old");
 await p.waitForFunction(() => document.querySelector(".price-block")?.textContent.includes("No copies"), null, { timeout: 5000 });
 check(calls.some((c) => c.startsWith("501")), "a two-day-old price refreshes on open");
-check((await p.getAttribute('.price-links a:has-text("This pressing")', "href")).includes("/sell/release/501"), "links still work when nothing is for sale");
+check((await p.getAttribute('.price-links a:has-text("This pressing")', "href")).includes("release=501&"), "links still work when nothing is for sale");
 check(calls.includes("501+fmt"), "an older price learns whether its pressing is vinyl");
 
 // fresh price: no call

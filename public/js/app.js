@@ -626,15 +626,16 @@ function ago(iso) {
   return d === 1 ? "yesterday" : `${d} days ago`;
 }
 
-// Discogs marketplace pages. This pressing: every copy of the matched release, worldwide, cheapest first
-// (the price is for this one). All versions: vinyl copies of every pressing of the album, newest listings
-// first; without an album family on Discogs, a vinyl search for the artist and title.
+// Discogs marketplace pages (discogs.com/shop/list). This pressing: every copy of the matched release,
+// worldwide, cheapest first (the price is for this one). All versions: vinyl copies of every pressing of the
+// album, newest listings first; without an album family on Discogs, a vinyl search for the artist and title.
 function marketLinks(a) {
-  const pressing = `https://www.discogs.com/sell/release/${a.discogs_id}?sort=price%2Casc`;
-  const versions = a.master_id
-    ? `https://www.discogs.com/sell/list?master_id=${a.master_id}&format=Vinyl&sort=listed%2Cdesc`
-    : `https://www.discogs.com/sell/list?q=${encodeURIComponent(`${a.artist} ${a.title}`)}&format=Vinyl&sort=listed%2Cdesc`;
-  return { pressing, versions };
+  const shop = (params) => `https://www.discogs.com/shop/list?${new URLSearchParams(params)}`;
+  const newest = { formatName: "Vinyl", sort: "date-listed", sortOrder: "descending" };
+  return {
+    pressing: shop({ release: a.discogs_id, sort: "price", sortOrder: "ascending" }),
+    versions: a.master_id ? shop({ master: a.master_id, ...newest }) : shop({ q: `${a.artist} ${a.title}`, ...newest }),
+  };
 }
 
 const notVinyl = (a) => !!(a.price && a.price.vinyl === false && a.price.release === a.discogs_id);
