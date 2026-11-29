@@ -57,10 +57,12 @@ check(after.marker === "same-page" && after.sameCover, "the price arrives withou
 check(scrolled > 0 && Math.abs(after.scroll - scrolled) < 2, `and without moving it (${scrolled} → ${after.scroll})`);
 const pb = await p.textContent(".price-block");
 check(pb.includes("4 copies of this pressing for sale") && pb.includes("before shipping"), "price is labelled: copies for sale, before shipping");
-const us = await p.getAttribute('.price-links a:has-text("US sellers")', "href");
-const all = await p.getAttribute('.price-links a:has-text("All sellers")', "href");
-check(us.includes("/sell/release/500") && us.includes("ships_from=United+States") && us.includes("sort=price%2Casc"), "US sellers: this pressing, US sellers, cheapest first");
-check(all.includes("/sell/release/500") && !all.includes("ships_from"), "All sellers: this pressing, worldwide (where the price comes from)");
+const pressingLink = await p.getAttribute('.price-links a:has-text("This pressing")', "href");
+const versionsLink = await p.getAttribute('.price-links a:has-text("All versions")', "href");
+check(pressingLink.includes("/sell/release/500") && !pressingLink.includes("ships_from") && pressingLink.includes("sort=price%2Casc"), "This pressing: the matched pressing, every country, cheapest first");
+const masterOf500 = await p.evaluate(() => JSON.parse(localStorage.getItem("crate.demo.v2") || "[]").find((a) => a.discogs_id === 500)?.master_id);
+check(/\/sell\/list\?master_id=\d+&format=Vinyl&sort=listed%2Cdesc/.test(versionsLink) && (!masterOf500 || versionsLink.includes(`master_id=${masterOf500}`)), `All versions: every pressing of the album, vinyl only, newest first (${versionsLink})`);
+check(!(await p.locator('.price-links a:has-text("US sellers"), .price-links a:has-text("All sellers")').count()), "the old US sellers / All sellers buttons are gone");
 check(!(await p.locator('.price-links a:has-text("Other pressings")').count()), "no Other pressings link");
 check(calls.includes("500+master+fmt"), "first check also learns the album family and that it’s vinyl");
 await p.locator(".price-block").scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
@@ -70,7 +72,7 @@ await p.screenshot({ path: path.join(OUT, "p01-price.png") });
 await open("w-old");
 await p.waitForFunction(() => document.querySelector(".price-block")?.textContent.includes("No copies"), null, { timeout: 5000 });
 check(calls.some((c) => c.startsWith("501")), "a two-day-old price refreshes on open");
-check((await p.getAttribute('.price-links a:has-text("All sellers")', "href")).includes("/sell/release/501"), "links still work when nothing is for sale");
+check((await p.getAttribute('.price-links a:has-text("This pressing")', "href")).includes("/sell/release/501"), "links still work when nothing is for sale");
 check(calls.includes("501+fmt"), "an older price learns whether its pressing is vinyl");
 
 // fresh price: no call
@@ -97,7 +99,7 @@ await open("w-cd");
 await p.waitForFunction(() => document.querySelector(".price-block .note.warn"), null, { timeout: 5000 });
 const cdBlock = await p.textContent(".price-block");
 check(cdBlock.includes("isn’t a vinyl pressing (CD)") && !cdBlock.includes("$9.99"), "a CD match shows no price, and says so");
-check(!(await p.locator('.price-links a').count()), "no shop links for the CD");
+check(!(await p.locator('.price-links a:has-text("This pressing")').count()) && (await p.locator('.price-links a:has-text("All versions")').count()) === 1, "for a CD match: no This pressing, but All versions still finds vinyl copies");
 await p.locator(".price-block").scrollIntoViewIfNeeded(); await p.waitForTimeout(200);
 await p.screenshot({ path: path.join(OUT, "p03-cd.png") });
 await p.goto(BASE + "#/tools"); await p.waitForSelector(".sec");

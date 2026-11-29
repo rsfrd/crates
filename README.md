@@ -19,7 +19,7 @@ What else can it do?
 - **Covers, tracks and personnel** come from Discogs and the app always selects the vinyl edition. For a release that isn't on Discogs but is on Bandcamp, you can paste that link and the app will pull in the release info. If a cover is wrong or not great, **Find a better image** offers alternatives, or you can upload your own photo.
 - **Crates**: allow you to make your own groupings beyond genre, like "Late Night" or "Matador Releases."
 - **Pick for me** pulls a title at random and you can narrow its choice by crate or genre.
-- **Want list**: Tap **Add**, enter an artist and album and you're done. Want list records show in search with a dashed outline, so you can tell at a glance you don't own them yet. Each one shows the lowest price for its pressing on the Discogs marketplace, with links to that pressing's US sellers or all sellers. (The Discogs marketplace API isn't super great, so use this price as a ballpark).
+- **Want list**: Tap **Add**, enter an artist and album and you're done. Want list records show in search with a dashed outline, so you can tell at a glance you don't own them yet. Each one shows the lowest price for its pressing on the Discogs marketplace, with links to copies of that pressing for sale, or to vinyl copies of every version of the album. (The Discogs marketplace API isn't super great, so use this price as a ballpark).
 - **For sale**: Mark records you want to remember to sell and filter to just those.
 - **Wash queue**: Mark a record **To wash** when it sounds dirty; on wash day, filter to **To wash**, select the ones you've washed and tap **Mark washed**. Each record remembers when it was last washed.
 

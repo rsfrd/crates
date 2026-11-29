@@ -626,10 +626,15 @@ function ago(iso) {
   return d === 1 ? "yesterday" : `${d} days ago`;
 }
 
-// Discogs marketplace pages for this pressing, the one the price is for, cheapest first.
+// Discogs marketplace pages. This pressing: every copy of the matched release, worldwide, cheapest first
+// (the price is for this one). All versions: vinyl copies of every pressing of the album, newest listings
+// first; without an album family on Discogs, a vinyl search for the artist and title.
 function marketLinks(a) {
   const pressing = `https://www.discogs.com/sell/release/${a.discogs_id}?sort=price%2Casc`;
-  return { us: `${pressing}&ships_from=United+States`, all: pressing };
+  const versions = a.master_id
+    ? `https://www.discogs.com/sell/list?master_id=${a.master_id}&format=Vinyl&sort=listed%2Cdesc`
+    : `https://www.discogs.com/sell/list?q=${encodeURIComponent(`${a.artist} ${a.title}`)}&format=Vinyl&sort=listed%2Cdesc`;
+  return { pressing, versions };
 }
 
 const notVinyl = (a) => !!(a.price && a.price.vinyl === false && a.price.release === a.discogs_id);
@@ -648,10 +653,10 @@ function priceBlock(a) {
     <h3>Buy on Discogs</h3>
     ${line}
     <div class="price-links">
-      ${notVinyl(a) ? "" : `<a class="btn" href="${esc(links.us)}" target="_blank" rel="noopener">US sellers</a>
-      <a class="btn" href="${esc(links.all)}" target="_blank" rel="noopener">All sellers</a>`}
+      ${notVinyl(a) ? "" : `<a class="btn" href="${esc(links.pressing)}" target="_blank" rel="noopener">This pressing</a>`}
+      <a class="btn" href="${esc(links.versions)}" target="_blank" rel="noopener">All versions</a>
     </div>
-    <p class="hint price-note">${notVinyl(a) ? "" : "Both links show this pressing, the one the price is for. "}Signed in to Discogs, you’ll see shipping to your address and each seller’s rating.${p && p.checked_at ? ` Price checked ${ago(p.checked_at)}.` : ""}
+    <p class="hint price-note">${notVinyl(a) ? "All versions shows vinyl copies of every pressing, newest first. " : "This pressing is the one the price is for. All versions shows vinyl copies of every pressing, newest first. "}Signed in to Discogs, you’ll see shipping to your address and each seller’s rating.${p && p.checked_at ? ` Price checked ${ago(p.checked_at)}.` : ""}
       ${state.store.canEnrich && pricesReady() && !state.pricing.has(a.id) ? `<button class="linkish" id="price-refresh">Check again</button>` : ""}</p>
   </section>`;
 }
